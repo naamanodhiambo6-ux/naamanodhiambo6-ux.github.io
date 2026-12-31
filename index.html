@@ -7,15 +7,17 @@
 <meta name="theme-color" content="#1877f2">
 <style>
 body{font-family:Arial,sans-serif;background:#f0f2f5;margin:0}
-header{background:#1877f2;color:white;padding:16px;font-size:24px;font-weight:bold}
+header{background:#1877f2;color:white;padding:16px;font-size:24px;font-weight:bold;display:flex;justify-content:space-between;align-items:center}
 .box{background:white;margin:12px;padding:14px;border-radius:10px}
 input,textarea{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;font-size:16px}
 textarea{height:80px}
 button{background:#1877f2;color:white;border:0;padding:12px 18px;border-radius:8px;font-size:16px;margin:4px 4px 4px 0}
+.white{background:white;color:#1877f2;font-size:14px;padding:8px 12px}
 .post{border-top:1px solid #ddd;padding:12px 0}
+.comment{background:#f0f2f5;padding:8px;border-radius:8px;margin:6px 0}
 small{color:gray}
 </style></head><body>
-<header>Naaman Social</header>
+<header><span>Naaman Social</span><button class="white" id="installBtn" style="display:none">📱 Install</button></header>
 
 <div class="box" id="authBox">
 <h3>Login / Sign Up</h3>
@@ -29,6 +31,8 @@ small{color:gray}
 
 <div class="box" id="appBox" style="display:none">
 <p id="who"></p>
+<input id="myName" placeholder="Your display name, e.g. Naaman">
+<button onclick="saveName()">Save Name</button>
 <textarea id="text" placeholder="What's on your mind?"></textarea>
 <button onclick="addPost()">Post</button>
 <button onclick="logout()">Logout</button>
@@ -42,12 +46,23 @@ small{color:gray}
 const firebaseConfig={apiKey:"AIzaSyATU4qI7NJ4Gj8Zrc5FR-K4xpLxxqkE700",authDomain:"naaman-social-app.firebaseapp.com",projectId:"naaman-social-app",storageBucket:"naaman-social-app.firebasestorage.app",messagingSenderId:"1050051654414",appId:"1:1050051654414:web:20875480d9b1aeeac85d5f",measurementId:"G-LLYJXCWBR7"};
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth(),db=firebase.firestore();
-let user=null;
+let user=null,installPrompt=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;installBtn.style.display="block"});
+installBtn.onclick=async()=>{if(installPrompt){installPrompt.prompt();installPrompt=null;installBtn.style.display="none"}};
+function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function myDisplay(){return user.displayName||user.email.split("@")[0]}
 function err(e){msg.textContent=e.message}
-async function signup(){try{let r=await auth.createUserWithEmailAndPassword(email.value,pass.value);await r.user.updateProfile({displayName:name.value||email.value});}catch(e){err(e)}}
+async function signup(){try{let r=await auth.createUserWithEmailAndPassword(email.value,pass.value);await r.user.updateProfile({displayName:name.value||email.value.split("@")[0]});location.reload()}catch(e){err(e)}}
 async function login(){try{await auth.signInWithEmailAndPassword(email.value,pass.value)}catch(e){err(e)}}
 function logout(){auth.signOut()}
-async function addPost(){if(!text.value.trim())return;await db.collection("posts").add({text:text.value,name:user.displayName||user.email,uid:user.uid,time:firebase.firestore.FieldValue.serverTimestamp()});text.value=""}
-auth.onAuthStateChanged(u=>{user=u;authBox.style.display=u?"none":"block";appBox.style.display=u?"block":"none";if(u){who.textContent="Hello "+(u.displayName||u.email);
-db.collection("posts").orderBy("time","desc").onSnapshot(s=>{feed.innerHTML="";s.forEach(d=>{let p=d.data();feed.innerHTML+=`<div class="post"><b>${p.name}</b><br>${p.text}<br><small>${p.time?p.time.toDate().toLocaleString():""}</small></div>`})});}});
+async function saveName(){if(!myName.value.trim())return;await user.updateProfile({displayName:myName.value.trim()});location.reload()}
+async function addPost(){if(!text.value.trim())return;await db.collection("posts").add({text:text.value,name:myDisplay(),uid:user.uid,likes:[],time:firebase.firestore.FieldValue.serverTimestamp()});text.value=""}
+async function toggleLike(id,likes){let ref=db.collection("posts").doc(id);if(likes.includes(user.uid)){await ref.update({likes:firebase.firestore.FieldValue.arrayRemove(user.uid)})}else{await ref.update({likes:firebase.firestore.FieldValue.arrayUnion(user.uid)})}}
+async function addComment(id){let box=document.getElementById("c-"+id);if(!box.value.trim())return;await db.collection("posts").doc(id).collection("comments").add({text:box.value,name:myDisplay(),uid:user.uid,time:firebase.firestore.FieldValue.serverTimestamp()});box.value=""}
+auth.onAuthStateChanged(u=>{user=u;authBox.style.display=u?"none":"block";appBox.style.display=u?"block":"none";if(u){who.textContent="Hello "+myDisplay();myName.value=u.displayName||"";
+db.collection("posts").orderBy("time","desc").onSnapshot(s=>{feed.innerHTML="";s.forEach(d=>{let p=d.data(),likes=p.likes||[];let div=document.createElement("div");div.className="post";
+div.innerHTML=`<b>${esc(p.name)}</b><br>${esc(p.text)}<br><small>${p.time?p.time.toDate().toLocaleString():""}</small><br><button>❤️ Like (${likes.length})</button><div class="comments"></div><input id="c-${d.id}" placeholder="Write a comment..."><button>💬 Comment</button>`;
+let btns=div.querySelectorAll("button");btns[0].onclick=()=>toggleLike(d.id,likes);btns[1].onclick=()=>addComment(d.id);feed.appendChild(div);
+db.collection("posts").doc(d.id).collection("comments").orderBy("time","asc").onSnapshot(cs=>{let box=div.querySelector(".comments");box.innerHTML="";cs.forEach(cd=>{let c=cd.data();box.innerHTML+=`<div class="comment"><b>${esc(c.name)}</b>: ${esc(c.text)}</div>`})});
+})});}});
 </script></body></html>
