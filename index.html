@@ -76,9 +76,9 @@ async function signup(){showMsg("Working... ⏳");if(!auth){showMsg("❌ Firebas
 <button onclick="logout()">Logout</button>
 <div id="feed"></div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-auth-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-firestore-compat.min.js"></script>
 <script>
 if(typeof firebase==="undefined"){showMsg("❌ Firebase not loaded. Check internet, refresh page.")}
 const firebaseConfig={apiKey:"AIzaSyATU4qI7NJ4Gj8Zrc5FR-K4xpLxxqkE700",authDomain:"naaman-social-app.firebaseapp.com",projectId:"naaman-social-app",storageBucket:"naaman-social-app.firebasestorage.app",messagingSenderId:"1050051654414",appId:"1:1050051654414:web:20875480d9b1aeeac85d5f",measurementId:"G-LLYJXCWBR7"};
