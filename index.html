@@ -19,6 +19,7 @@ button{background:#1877f2;color:white;border:0;padding:12px 18px;border-radius:8
 .postimg{width:100%;border-radius:10px;margin:8px 0}
 .comment{background:#f0f2f5;padding:8px;border-radius:8px;margin:6px 0}
 small{color:gray}
+#msg{color:red;font-weight:bold}
 .avatar{width:44px;height:44px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px;background:#1877f2;color:white;text-align:center;line-height:44px;font-weight:bold;display:inline-block}
 .person{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding:8px 0;flex-wrap:wrap}
 .notif{border-top:1px solid #eee;padding:10px 0}
@@ -30,7 +31,11 @@ body.dark .box{background:#242526}
 body.dark input,body.dark textarea{background:#3a3b3c;color:white;border:1px solid #555}
 body.dark .comment{background:#3a3b3c}
 body.dark .post,body.dark .person,body.dark .notif{border-color:#3a3b3c}
-</style></head><body>
+</style>
+<script>
+function toggleDark(){document.body.classList.toggle("dark");let d=document.body.classList.contains("dark");localStorage.theme=d?"dark":"light";document.getElementById("darkBtn").textContent=d?"☀️":"🌙"}
+window.addEventListener("load",()=>{if(localStorage.theme==="dark"){document.body.classList.add("dark");document.getElementById("darkBtn").textContent="☀️"}});
+</script></head><body>
 <header><span>Naaman Social</span><span><button class="white" onclick="toggleDark()" id="darkBtn">🌙</button><button class="white" id="bellBtn" style="display:none" onclick="showNotifs()">🔔 <span id="bellCount"></span></button><button class="white" id="installBtn" style="display:none">📱 Install</button></span></header>
 <div class="box" id="authBox">
 <h3>Login / Sign Up</h3>
@@ -71,21 +76,21 @@ body.dark .post,body.dark .person,body.dark .notif{border-color:#3a3b3c}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
+const msgEl=document.getElementById("msg");
+function showMsg(t){msgEl.textContent=t}
+if(typeof firebase==="undefined"){showMsg("❌ Firebase not loaded. Check internet, refresh page.")}
 const firebaseConfig={apiKey:"AIzaSyATU4qI7NJ4Gj8Zrc5FR-K4xpLxxqkE700",authDomain:"naaman-social-app.firebaseapp.com",projectId:"naaman-social-app",storageBucket:"naaman-social-app.firebasestorage.app",messagingSenderId:"1050051654414",appId:"1:1050051654414:web:20875480d9b1aeeac85d5f",measurementId:"G-LLYJXCWBR7"};
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth(),db=firebase.firestore();
 let user=null,installPrompt=null,usersMap={},postsList=[],myFollowing=[],notifs=[],pendingImage="",chatWith=null,chatName="",chatUnsub=null;
-if(localStorage.theme==="dark"){document.body.classList.add("dark");darkBtn.textContent="☀️"}
-function toggleDark(){document.body.classList.toggle("dark");let d=document.body.classList.contains("dark");localStorage.theme=d?"dark":"light";darkBtn.textContent=d?"☀️":"🌙"}
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;installBtn.style.display="block"});
 installBtn.onclick=async()=>{if(installPrompt){installPrompt.prompt();installPrompt=null;installBtn.style.display="none"}};
 function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;")}
 function myDisplay(){return user.displayName||user.email.split("@")[0]}
-function err(e){msg.textContent=e.message}
 function avatar(uid,name){let u=usersMap[uid];if(u&&u.photo)return `<img class="avatar" src="${u.photo}">`;return `<span class="avatar">${esc((name||"?")[0].toUpperCase())}</span>`}
 async function notify(to,type){if(!to||to===user.uid)return;await db.collection("notifications").add({to:to,from:user.uid,fromName:myDisplay(),type:type,read:false,time:firebase.firestore.FieldValue.serverTimestamp()})}
-async function signup(){try{let r=await auth.createUserWithEmailAndPassword(email.value,pass.value);await r.user.updateProfile({displayName:name.value||email.value.split("@")[0]});location.reload()}catch(e){err(e)}}
-async function login(){try{await auth.signInWithEmailAndPassword(email.value,pass.value)}catch(e){err(e)}}
+async function signup(){showMsg("Working... ⏳");try{let r=await auth.createUserWithEmailAndPassword(email.value.trim(),pass.value);await r.user.updateProfile({displayName:name.value||email.value.split("@")[0]});location.reload()}catch(e){showMsg("❌ "+e.message)}}
+async function login(){showMsg("Working... ⏳");try{await auth.signInWithEmailAndPassword(email.value.trim(),pass.value);showMsg("✔️ Login OK")}catch(e){showMsg("❌ "+e.message)}}
 function logout(){auth.signOut()}
 async function saveName(){if(!myName.value.trim())return;await user.updateProfile({displayName:myName.value.trim()});await db.collection("users").doc(user.uid).set({name:myName.value.trim(),email:user.email},{merge:true});location.reload()}
 function compress(file,max,cb){let img=new Image();img.onload=()=>{let r=Math.min(1,max/Math.max(img.width,img.height));let c=document.createElement("canvas");c.width=img.width*r;c.height=img.height*r;c.getContext("2d").drawImage(img,0,0,c.width,c.height);cb(c.toDataURL("image/jpeg",0.6))};img.src=URL.createObjectURL(file)}
