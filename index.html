@@ -13,12 +13,16 @@ input,textarea{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;font-s
 textarea{height:80px}
 button{background:#1877f2;color:white;border:0;padding:12px 18px;border-radius:8px;font-size:16px;margin:4px 4px 4px 0}
 .white{background:white;color:#1877f2;font-size:14px;padding:8px 12px}
+.gray{background:#e4e6eb;color:black}
+.red{background:#e41e3f}
 .post{border-top:1px solid #ddd;padding:12px 0}
 .comment{background:#f0f2f5;padding:8px;border-radius:8px;margin:6px 0}
 small{color:gray}
+.avatar{width:44px;height:44px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px;background:#1877f2;color:white;text-align:center;line-height:44px;font-weight:bold;display:inline-block}
+.person{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding:8px 0}
+.notif{border-top:1px solid #eee;padding:10px 0}
 </style></head><body>
-<header><span>Naaman Social</span><button class="white" id="installBtn" style="display:none">📱 Install</button></header>
-
+<header><span>Naaman Social</span><span><button class="white" id="bellBtn" style="display:none" onclick="showNotifs()">🔔 <span id="bellCount"></span></button><button class="white" id="installBtn" style="display:none">📱 Install</button></span></header>
 <div class="box" id="authBox">
 <h3>Login / Sign Up</h3>
 <input id="name" placeholder="Your name (sign up only)">
@@ -28,17 +32,20 @@ small{color:gray}
 <button onclick="login()">Login</button>
 <p id="msg"></p>
 </div>
-
+<div class="box" id="notifBox" style="display:none"><h3>🔔 Notifications</h3><div id="notifList"></div><button class="gray" onclick="notifBox.style.display='none'">Close</button></div>
 <div class="box" id="appBox" style="display:none">
 <p id="who"></p>
+<div id="myPhoto"></div>
+<label>📸 Profile photo</label>
+<input id="photoFile" type="file" accept="image/*" onchange="savePhoto()">
 <input id="myName" placeholder="Your display name, e.g. Naaman">
 <button onclick="saveName()">Save Name</button>
+<h3>👥 People</h3><div id="people"></div>
 <textarea id="text" placeholder="What's on your mind?"></textarea>
 <button onclick="addPost()">Post</button>
 <button onclick="logout()">Logout</button>
 <div id="feed"></div>
 </div>
-
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -46,23 +53,29 @@ small{color:gray}
 const firebaseConfig={apiKey:"AIzaSyATU4qI7NJ4Gj8Zrc5FR-K4xpLxxqkE700",authDomain:"naaman-social-app.firebaseapp.com",projectId:"naaman-social-app",storageBucket:"naaman-social-app.firebasestorage.app",messagingSenderId:"1050051654414",appId:"1:1050051654414:web:20875480d9b1aeeac85d5f",measurementId:"G-LLYJXCWBR7"};
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth(),db=firebase.firestore();
-let user=null,installPrompt=null;
+let user=null,installPrompt=null,usersMap={},postsList=[],myFollowing=[],notifs=[];
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;installBtn.style.display="block"});
 installBtn.onclick=async()=>{if(installPrompt){installPrompt.prompt();installPrompt=null;installBtn.style.display="none"}};
-function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;")}
 function myDisplay(){return user.displayName||user.email.split("@")[0]}
 function err(e){msg.textContent=e.message}
+function avatar(uid,name){let u=usersMap[uid];if(u&&u.photo)return `<img class="avatar" src="${u.photo}">`;return `<span class="avatar">${esc((name||"?")[0].toUpperCase())}</span>`}
+async function notify(to,type){if(!to||to===user.uid)return;await db.collection("notifications").add({to:to,from:user.uid,fromName:myDisplay(),type:type,read:false,time:firebase.firestore.FieldValue.serverTimestamp()})}
 async function signup(){try{let r=await auth.createUserWithEmailAndPassword(email.value,pass.value);await r.user.updateProfile({displayName:name.value||email.value.split("@")[0]});location.reload()}catch(e){err(e)}}
 async function login(){try{await auth.signInWithEmailAndPassword(email.value,pass.value)}catch(e){err(e)}}
 function logout(){auth.signOut()}
-async function saveName(){if(!myName.value.trim())return;await user.updateProfile({displayName:myName.value.trim()});location.reload()}
+async function saveName(){if(!myName.value.trim())return;await user.updateProfile({displayName:myName.value.trim()});await db.collection("users").doc(user.uid).set({name:myName.value.trim(),email:user.email},{merge:true});location.reload()}
+function savePhoto(){let f=photoFile.files[0];if(!f)return;let img=new Image();img.onload=async()=>{let c=document.createElement("canvas");c.width=c.height=200;let x=c.getContext("2d");let s=Math.min(img.width,img.height);x.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,200,200);await db.collection("users").doc(user.uid).set({name:myDisplay(),email:user.email,photo:c.toDataURL("image/jpeg",0.8)},{merge:true});alert("Profile photo saved 📸")};img.src=URL.createObjectURL(f)}
 async function addPost(){if(!text.value.trim())return;await db.collection("posts").add({text:text.value,name:myDisplay(),uid:user.uid,likes:[],time:firebase.firestore.FieldValue.serverTimestamp()});text.value=""}
-async function toggleLike(id,likes){let ref=db.collection("posts").doc(id);if(likes.includes(user.uid)){await ref.update({likes:firebase.firestore.FieldValue.arrayRemove(user.uid)})}else{await ref.update({likes:firebase.firestore.FieldValue.arrayUnion(user.uid)})}}
-async function addComment(id){let box=document.getElementById("c-"+id);if(!box.value.trim())return;await db.collection("posts").doc(id).collection("comments").add({text:box.value,name:myDisplay(),uid:user.uid,time:firebase.firestore.FieldValue.serverTimestamp()});box.value=""}
-auth.onAuthStateChanged(u=>{user=u;authBox.style.display=u?"none":"block";appBox.style.display=u?"block":"none";if(u){who.textContent="Hello "+myDisplay();myName.value=u.displayName||"";
-db.collection("posts").orderBy("time","desc").onSnapshot(s=>{feed.innerHTML="";s.forEach(d=>{let p=d.data(),likes=p.likes||[];let div=document.createElement("div");div.className="post";
-div.innerHTML=`<b>${esc(p.name)}</b><br>${esc(p.text)}<br><small>${p.time?p.time.toDate().toLocaleString():""}</small><br><button>❤️ Like (${likes.length})</button><div class="comments"></div><input id="c-${d.id}" placeholder="Write a comment..."><button>💬 Comment</button>`;
-let btns=div.querySelectorAll("button");btns[0].onclick=()=>toggleLike(d.id,likes);btns[1].onclick=()=>addComment(d.id);feed.appendChild(div);
-db.collection("posts").doc(d.id).collection("comments").orderBy("time","asc").onSnapshot(cs=>{let box=div.querySelector(".comments");box.innerHTML="";cs.forEach(cd=>{let c=cd.data();box.innerHTML+=`<div class="comment"><b>${esc(c.name)}</b>: ${esc(c.text)}</div>`})});
-})});}});
+async function toggleLike(id,p){let ref=db.collection("posts").doc(id),likes=p.likes||[];if(likes.includes(user.uid)){await ref.update({likes:firebase.firestore.FieldValue.arrayRemove(user.uid)})}else{await ref.update({likes:firebase.firestore.FieldValue.arrayUnion(user.uid)});notify(p.uid,"liked your post ❤️")}}
+async function addComment(id,p){let box=document.getElementById("c-"+id);if(!box.value.trim())return;await db.collection("posts").doc(id).collection("comments").add({text:box.value,name:myDisplay(),uid:user.uid,time:firebase.firestore.FieldValue.serverTimestamp()});box.value="";notify(p.uid,"commented on your post 💬")}
+async function deletePost(id){if(confirm("Delete this post?"))await db.collection("posts").doc(id).delete()}
+async function toggleFollow(uid){let ref=db.collection("users").doc(user.uid);if(myFollowing.includes(uid)){await ref.update({following:firebase.firestore.FieldValue.arrayRemove(uid)})}else{await ref.set({following:firebase.firestore.FieldValue.arrayUnion(uid)},{merge:true});notify(uid,"started following you 👥")}}
+function renderPeople(){people.innerHTML="";Object.keys(usersMap).forEach(uid=>{if(uid===user.uid)return;let u=usersMap[uid],d=document.createElement("div");d.className="person";d.innerHTML=`<span>${avatar(uid,u.name)}<b>${esc(u.name||"User")}</b></span>`;let b=document.createElement("button");b.textContent=myFollowing.includes(uid)?"Following ✔️":"Follow 👥";if(myFollowing.includes(uid))b.className="gray";b.onclick=()=>toggleFollow(uid);d.appendChild(b);people.appendChild(d)});if(!people.innerHTML)people.innerHTML="<small>No other people yet. Invite friends to sign up!</small>"}
+function renderFeed(){feed.innerHTML="";postsList.forEach(item=>{let d=item.doc,p=item.data,likes=p.likes||[],div=document.createElement("div");div.className="post";div.innerHTML=`${avatar(p.uid,p.name)}<b>${esc(p.name)}</b><br>${esc(p.text)}<br><small>${p.time?p.time.toDate().toLocaleString():""}</small><br><button class="like">❤️ Like (${likes.length})</button>${p.uid===user.uid?'<button class="red del">🗑️ Delete</button>':''}<div class="comments"></div><input id="c-${d.id}" placeholder="Write a comment..."><button class="com">💬 Comment</button>`;div.querySelector(".like").onclick=()=>toggleLike(d.id,p);div.querySelector(".com").onclick=()=>addComment(d.id,p);let del=div.querySelector(".del");if(del)del.onclick=()=>deletePost(d.id);feed.appendChild(div);db.collection("posts").doc(d.id).collection("comments").orderBy("time","asc").onSnapshot(cs=>{let box=div.querySelector(".comments");if(!box)return;box.innerHTML="";cs.forEach(cd=>{let c=cd.data();box.innerHTML+=`<div class="comment">${avatar(c.uid,c.name)}<b>${esc(c.name)}</b>: ${esc(c.text)}</div>`})})})}
+async function showNotifs(){notifBox.style.display="block";notifList.innerHTML=notifs.length?"":"<small>No notifications yet</small>";notifs.forEach(n=>{notifList.innerHTML+=`<div class="notif">${avatar(n.from,n.fromName)}<b>${esc(n.fromName)}</b> ${esc(n.type)}<br><small>${n.time?n.time.toDate().toLocaleString():""}</small></div>`});let un=notifs.filter(n=>!n.read);for(let n of un)await db.collection("notifications").doc(n.id).update({read:true})}
+auth.onAuthStateChanged(async u=>{user=u;authBox.style.display=u?"none":"block";appBox.style.display=u?"block":"none";bellBtn.style.display=u?"inline-block":"none";if(!u)return;who.textContent="Hello "+myDisplay();myName.value=u.displayName||"";await db.collection("users").doc(u.uid).set({name:myDisplay(),email:u.email},{merge:true});
+db.collection("users").onSnapshot(s=>{usersMap={};s.forEach(d=>usersMap[d.id]=d.data());myFollowing=(usersMap[u.uid]&&usersMap[u.uid].following)||[];myPhoto.innerHTML=avatar(u.uid,myDisplay());renderPeople();renderFeed()});
+db.collection("posts").orderBy("time","desc").onSnapshot(s=>{postsList=[];s.forEach(d=>postsList.push({doc:d,data:d.data()}));renderFeed()});
+db.collection("notifications").where("to","==",u.uid).onSnapshot(s=>{notifs=[];s.forEach(d=>{let n=d.data();n.id=d.id;notifs.push(n)});notifs.sort((a,b)=>((b.time?b.time.seconds:0)-(a.time?a.time.seconds:0)));let c=notifs.filter(n=>!n.read).length;bellCount.textContent=c?"("+c+")":""})});
 </script></body></html>
